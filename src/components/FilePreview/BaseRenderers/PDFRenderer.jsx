@@ -12,6 +12,9 @@ import robboMessages from 'robbo/messages';
 import pdfWorkerUrl from 'robbo/pdfWorker';
 
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
+// Robbo: without it the text layer sits under the page at the PDF size, so the preview grew by
+// a whole page height and covered the buttons below; it also showed the PDF text a second time.
+import 'react-pdf/dist/esm/Page/TextLayer.css';
 import { rendererHooks } from './pdfHooks';
 
 // Robbo: the worker comes with the app, not from unpkg.com (src/robbo/pdfWorker.js).
