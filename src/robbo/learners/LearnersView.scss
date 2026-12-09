@@ -404,7 +404,8 @@ $robbo-learners-marker: 3px;
 // react-pdf gives the page an inline `min-width: min-content`, and the canvas keeps its
 // rendered width as min-content (Firefox), so the page overflowed the card. Here the page
 // follows the card; the grading window keeps the stock sizing. The text and link layers
-// stay at the PDF size (the stock preview only scales the canvas) and are clipped.
+// stay at the PDF size (the stock preview only scales the canvas) and are clipped; they lie
+// over the canvas only with react-pdf TextLayer.css (imported in PDFRenderer).
 .robbo-answer-files .react-pdf__Page {
   min-width: 0 !important;
   overflow: hidden;
