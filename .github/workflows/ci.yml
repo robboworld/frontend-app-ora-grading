@@ -1,27 +1,38 @@
+# Modifications Copyright (C) 2026 Robbo. See NOTICE at repository root.
 name: Node CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
-    - master
+      - master
+      - robbo/online
+      - robbo/courses
   pull_request:
-    branches:
-    - '**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:
     runs-on: ubuntu-latest
+    env:
+      UPLOAD_CODECOV: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/master' || secrets.CODECOV_TOKEN != '' }}
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v3
-    - name: Setup Nodejs Env
-      run: echo "NODE_VER=`cat .nvmrc`" >> $GITHUB_ENV
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
     - name: Setup Nodejs
-      uses: actions/setup-node@v4
-# Because of node 18 bug (https://github.com/nodejs/node/issues/47563), Pinning node version 18.15 until the next release of node
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version-file: '.nvmrc'
+        cache: npm
 
     - name: Install dependencies
       run: npm ci
@@ -38,15 +49,26 @@ jobs:
     - name: Build
       run: npm run build
 
+    - name: Skip Codecov upload without a token
+      if: env.UPLOAD_CODECOV != 'true'
+      run: echo '::notice::CODECOV_TOKEN is not configured. Keeping coverage in GitHub Actions.'
+    - name: Archive code coverage results
+      if: env.UPLOAD_CODECOV != 'true'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: code-coverage-report
+        path: coverage/*.*
+        if-no-files-found: error
     - name: Run Coverage
-      uses: codecov/codecov-action@v4
+      if: env.UPLOAD_CODECOV == 'true'
+      uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         fail_ci_if_error: true
 
     - name: Send failure notification
-      if: ${{ failure() }}
-      uses: dawidd6/action-send-mail@v3
+      if: failure() && github.repository_owner == 'openedx'
+      uses: dawidd6/action-send-mail@4226df7daafa6fc901a43789c49bf7ab309066e7 # v3
       with:
         server_address: email-smtp.us-east-1.amazonaws.com
         server_port: 465
