@@ -14,14 +14,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   tests:
     runs-on: ubuntu-latest
     env:
-      UPLOAD_CODECOV: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/master' || secrets.CODECOV_TOKEN != '' }}
+      UPLOAD_CODECOV: ${{ github.event_name != 'pull_request' && secrets.CODECOV_TOKEN != '' }}
 
     steps:
     - name: Checkout
@@ -32,10 +32,9 @@ jobs:
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version-file: '.nvmrc'
-        cache: npm
 
     - name: Install dependencies
-      run: npm ci
+      uses: robboworld/openedx-platform/.github/actions/npm-ci@c941483fd883c2084c71d26082f481c68d20b206
 
     - name: Verify No Uncommitted Changes
       run: make validate-no-uncommitted-package-lock-changes
@@ -49,9 +48,9 @@ jobs:
     - name: Build
       run: npm run build
 
-    - name: Skip Codecov upload without a token
+    - name: Keep coverage locally for PRs or missing tokens
       if: env.UPLOAD_CODECOV != 'true'
-      run: echo '::notice::CODECOV_TOKEN is not configured. Keeping coverage in GitHub Actions.'
+      run: echo '::notice::Keeping coverage in GitHub Actions.'
     - name: Archive code coverage results
       if: env.UPLOAD_CODECOV != 'true'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -67,7 +66,7 @@ jobs:
         fail_ci_if_error: true
 
     - name: Send failure notification
-      if: failure() && github.repository_owner == 'openedx'
+      if: failure() && github.event_name != 'pull_request' && github.repository_owner == 'openedx'
       uses: dawidd6/action-send-mail@4226df7daafa6fc901a43789c49bf7ab309066e7 # v3
       with:
         server_address: email-smtp.us-east-1.amazonaws.com
@@ -80,3 +79,11 @@ jobs:
         body: Upgrade python requirements workflow in ${{github.repository}} failed!
           For details see "github.com/${{ github.repository }}/actions/runs/${{ github.run_id
           }}"
+
+  required:
+    name: ROBBO MFE
+    needs: tests
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.tests.result }}" = success
